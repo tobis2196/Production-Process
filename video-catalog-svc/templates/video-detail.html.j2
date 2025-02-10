@@ -1,0 +1,40 @@
+{% extends "base.html.j2" %}
+
+{% block title %}{{ video.title }}{% endblock %}
+
+{% block content %}
+    <h1 class="text-center">{{ video.title }}</h1>
+    
+    <!-- Video Player -->
+    <div class="text-center">
+        <video width="80%" controls>
+            <source src="{{ video.video_url }}" type="video/mp4">
+            Your browser does not support the video tag.
+        </video>
+    </div>
+
+    <p><strong>Description:</strong> {{ video.description }}</p>
+    <p><strong>Uploaded by:</strong> {{ video.username }} </p>
+
+    <!-- Comments Section -->
+    <h3>Comments</h3>
+    {% if comments %}
+        <ul class="list-group">
+            {% for comment in comments %}
+                <li class="list-group-item"><strong>{{ comment.user }}</strong>: {{ comment.text }}</li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="text-muted">No comments yet. Be the first to comment!</p>
+    {% endif %}
+
+    <!-- Comment Form -->
+    <h4 class="mt-4">Add a Comment</h4>
+    <form action="/videos/{{ video.video_id }}/comments" method="POST">
+        <div class="form-group">
+            <label for="comment">Your Comment</label>
+            <textarea name="comment" class="form-control" placeholder="Write a comment..." required></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Post Comment</button>
+    </form>
+{% endblock %}

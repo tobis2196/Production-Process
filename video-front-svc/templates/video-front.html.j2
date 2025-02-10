@@ -1,0 +1,21 @@
+{% extends "base.html.j2" %}
+
+{% block title %}Browse Videos{% endblock %}
+
+{% block content %}
+    <h1 class="text-center">Video Catalog</h1>
+    <div class="row">
+        {% for video in videos %}
+        <div class="col-md-4">
+            <div class="card mb-4">
+                <img src="{{ video.thumbnail_url }}" class="card-img-top" alt="Thumbnail">
+                <div class="card-body">
+                    <h5 class="card-title">{{ video.title }}</h5>
+                    <p class="card-text">Uploaded by: {{ video.username }}</p>
+                    <a href="/videos/{{ video.video_id }}" class="btn btn-primary">Watch</a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+{% endblock %}

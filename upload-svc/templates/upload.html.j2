@@ -1,0 +1,30 @@
+{% extends "base.html.j2" %}
+
+{% block title %}Upload a Video{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <h1 class="text-center">Upload a Video</h1>
+        
+        <form action="/add-video" method="POST" enctype="multipart/form-data" class="mt-4">
+            <div class="form-group">
+                <label for="title"><strong>Video Title</strong></label>
+                <input type="text" name="title" class="form-control" placeholder="Enter video title" required>
+            </div>
+
+            <div class="form-group">
+                <label for="description"><strong>Description</strong></label>
+                <textarea name="description" class="form-control" placeholder="Enter video description" required></textarea>
+            </div>
+
+            <div class="form-group">
+                <label for="video"><strong>Upload Video File</strong></label>
+                <input type="file" name="video" class="form-control-file" accept="video/*" required>
+            </div>
+
+            <div class="form-group">
+                <button type="submit" class="btn btn-success btn-lg btn-block">Upload Video</button>
+            </div>
+        </form>
+    </div>
+{% endblock %}
