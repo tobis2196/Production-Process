@@ -52,7 +52,7 @@ def add_video():
             "username": request.json["username"],
             "title": request.json["title"],
             "description": request.json["description"],
-            "video_url": request.json["video_url"],
+            "video_url": f"http://localhost:8080/videos/{request.json['video_url']}"
         }
 
         # Store in Redis

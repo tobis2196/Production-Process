@@ -1,40 +1,46 @@
 services:
-  video-catalog-svc:
-    build: ./video-catalog-svc
-    ports:
-      - "5001:5000"
-    volumes:
-      - ./video-catalog-svc:/app
-
   video-front-svc:
-    build: ./video-front-svc
+    build: ./video-front
     ports:
       - "5002:5000"
-    volumes:
-      - ./video-front-svc:/app
     depends_on:
       - video-catalog-svc
 
-  upload-svc:
-    build: ./upload-svc
+  video-catalog-svc:
+    build:
+      context: ./video-catalog-svc
+      dockerfile: Dockerfile
     ports:
-      - "5003:5000"
-    volumes:
-      - ./upload-svc:/app
+      - "5001:5000"
     depends_on:
-      - video-catalog-svc
+      - video-db
 
   video-db:
-    image: redis
+    image: redis:latest
     ports:
       - "6381:6379"
+
+  upload-svc:
+    build: ./upload-service
+    ports:
+      - "5003:5000"
 
   gateway:
     image: nginx:latest
     ports:
       - "85:80"
     volumes:
-        - ./gateway/nginx.conf:/etc/nginx/nginx.conf   
-        - ./upload-svc/uploads:/usr/share/nginx/html/uploads
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - video-front-svc
+      - video-catalog-svc
+      - upload-svc
+      - video-nginx
 
-
+  video-nginx:
+    image: nginx:latest
+    ports:
+      - "8080:80"
+    volumes:
+      #- ./video-nginx/video-nginx.conf:/etc/nginx/nginx.conf
+      - ./upload-svc/uploads:/usr/share/nginx/html

@@ -1,11 +1,17 @@
+# Use Python as base image
 FROM python:3.12.0
 
+# Set working directory inside the container
 WORKDIR /app
 
-RUN pip install --upgrade pip
+# Copy all application files into the container
+COPY . /app
 
-COPY . .
-
+# Install dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-CMD ["python", "video-catalog.py"] 
+# Expose the port
+EXPOSE 5000
+
+# Run the application
+CMD ["python", "video-catalog.py"]
