@@ -1,50 +1,81 @@
 import os
-from flask import Flask, request, jsonify, render_template, redirect
+import hashlib
+import uuid
+from flask import Flask, request, jsonify, render_template, redirect, session
 import requests
 
-# Set the correct upload folder where Nginx can serve videos
-UPLOAD_FOLDER = "/usr/share/nginx/html/videos"
+UPLOAD_FOLDER = "/uploads"  # ✅ Absolute path for video storage
+THUMBNAIL_FOLDER = "/thumbnails"  # ✅ Absolute path for thumbnails
 
 app = Flask(__name__)
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
+app.config["THUMBNAIL_FOLDER"] = THUMBNAIL_FOLDER
+app.secret_key = "supersecretkey"  # Change this for security
 
-# Ensure upload directory exists
+# Ensure directories exist
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(THUMBNAIL_FOLDER, exist_ok=True)
+
+
+def generate_filename(filename):
+    """
+    Generates a unique filename for uploaded files to prevent overwrites.
+    """
+    ext = filename.split('.')[-1]
+    return f"{uuid.uuid4()}.{ext}"
+
 
 @app.route('/add-video', methods=['POST'])
 def upload_video():
     """
-    Uploads a video file and stores metadata.
+    Uploads a video file and optional thumbnail, then stores metadata.
     """
+    if 'username' not in session:
+        return redirect("/login")  # Ensure only logged-in users can upload
+
     if "video" not in request.files:
         return jsonify({"error": "No file part"}), 400
 
-    title = request.form['title']
-    description = request.form['description']
     file = request.files["video"]
+    thumbnail = request.files.get("thumbnail")
 
-    if file.filename == "":
+    if not file or file.filename.strip() == "":
         return jsonify({"error": "No selected file"}), 400
 
-    # Save file to the correct directory
-    file_path = os.path.join(app.config["UPLOAD_FOLDER"], file.filename)
-    file.save(file_path)
+    print("Received file:", file.filename)
 
-    # Construct video URL to be served by Nginx
-    video_url = f"http://localhost:8080/videos/{file.filename}"
-    username = 'tobzz196'
+    # Generate unique filenames for video and optional thumbnail
+    video_filename = generate_filename(file.filename)
+    video_path = os.path.join(app.config["UPLOAD_FOLDER"], video_filename)
+    file.save(video_path)
 
-    video = {
-        'username': username,
-        'title': title,
-        'description': description,
-        'video_url': video_url,
+    print(f"Video saved at: {video_path}")
+
+    thumbnail_filename = None
+    if thumbnail and thumbnail.filename.strip() != "":
+        thumbnail_filename = generate_filename(thumbnail.filename)
+        thumbnail_path = os.path.join(app.config["THUMBNAIL_FOLDER"], thumbnail_filename)
+        thumbnail.save(thumbnail_path)
+        print(f"Thumbnail saved at: {thumbnail_path}")
+
+    # Generate URLs for video and thumbnail
+    video_url = f"http://localhost:8080/videos/{video_filename}"
+    thumbnail_url = f"http://localhost:8080/thumbnails/{thumbnail_filename}" if thumbnail_filename else None
+
+    video_data = {
+        "username": session['username'],
+        "title": request.form.get("title", "Untitled").strip(),
+        "description": request.form.get("description", "").strip(),
+        "video_url": video_url,
+        "thumbnail_url": thumbnail_url,
     }
 
-    # Send video metadata to video catalog service
-    requests.post("http://video-catalog-svc:5000/add-video", json=video, timeout=5)
+    try:
+        response = requests.post("http://video-catalog-svc:5000/add-video", json=video_data, timeout=5)
+        response.raise_for_status()
+    except requests.RequestException as e:
+        return jsonify({"error": "Failed to send video metadata", "details": str(e)}), 500
 
-    # Redirect back to the video list page
     return redirect("http://localhost:5002/videos")
 
 

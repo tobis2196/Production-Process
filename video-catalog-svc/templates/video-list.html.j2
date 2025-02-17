@@ -9,7 +9,8 @@
         <div class="col-md-4">
             <div class="card mb-4">
                 <video width="100%" controls>
-                    <source src="{{ video.video_url }}" type="video/mp4">
+                    <source src="{{ video.video_url | replace('http://localhost:8080/videos/http://localhost:8080/videos/', 'http://localhost:8080/videos/') }}" type="video/mp4">
+
                     Your browser does not support the video tag.
                 </video>
                 <div class="card-body">

@@ -3,17 +3,56 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Video Sharing App{% endblock %}</title>
+    <title>{% block title %}TTube{% endblock %}</title>
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+    <style>
+        /* Page Background */
+        body {
+            background-color: #ffffff; /* White background */
+            color: #d32f2f; /* Red text */
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Navbar */
+        .navbar {
+            background-color: #d32f2f !important; /* Red navbar */
+        }
+
+        .navbar-brand {
+            font-weight: bold;
+            color: #ffffff !important; /* White text */
+        }
+
+        .nav-link {
+            color: #ffffff !important; /* White text */
+        }
+
+        .nav-link:hover {
+            color: #ffccbc !important; /* Light red on hover */
+        }
+
+        /* Footer */
+        footer {
+            background-color: #d32f2f;
+            color: white;
+            padding: 10px;
+            margin-top: 20px;
+            text-align: center;
+        }
+    </style>
 </head>
 <body>
 
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-        <a class="navbar-brand" href="/">Video Sharing App</a>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <a class="navbar-brand" href="/">TTube</a>
         <div class="collapse navbar-collapse">
             <ul class="navbar-nav ml-auto">
                 <li class="nav-item"><a class="nav-link" href="http://localhost:5002/videos">Browse Videos</a></li>
                 <li class="nav-item"><a class="nav-link" href="http://localhost:5003/upload">Upload Video</a></li>
+                <li class="nav-item"><a class="nav-link" href="http://localhost:5004/login">Login</a></li>
+                <li class="nav-item"><a class="nav-link" href="http://localhost:5004/register">Sign Up</a></li>
             </ul>
         </div>
     </nav>
@@ -23,7 +62,7 @@
     </div>
 
     <footer class="text-center mt-4">
-        <p>&copy; 2025 Video Sharing App</p>
+        <p>&copy; 2025 TTube</p>
     </footer>
 
 </body>

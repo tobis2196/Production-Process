@@ -1,26 +1,70 @@
 {% extends "base.html.j2" %}
 
-{% block title %}{{ video.title }}{% endblock %}
-
 {% block content %}
-    <h1>{{ video.title }}</h1>
-    <video width="100%" controls>
-        <source src="{{ video.video_url }}" type="video/mp4">
+<div class="container">
+    <h2>{{ video.title }}</h2>
+    <p>Uploaded by: {{ video.uploader }}</p>
+    <video controls width="100%">
+        <source src="{{ video.url }}" type="video/mp4">
         Your browser does not support the video tag.
     </video>
 
-    <p>{{ video.description }}</p>
-    <p>Uploaded by: {{ video.uploader }} on {{ video.upload_date }}</p>
-
     <h3>Comments</h3>
-    <ul>
-        {% for comment in comments %}
-            <li><strong>{{ comment.user }}</strong>: {{ comment.text }}</li>
-        {% endfor %}
-    </ul>
+    <div id="comments-section">
+        <ul id="comments-list">
+            <!-- Comments will be loaded here -->
+        </ul>
+    </div>
 
-    <form action="/videos/{{ video.video_id }}/comments" method="POST">
-        <input type="text" name="comment" placeholder="Add a comment..." required>
-        <button type="submit" class="btn btn-primary">Post Comment</button>
+    <!-- Add Comment Form -->
+    <h4>Add a Comment</h4>
+    <form id="comment-form">
+        <input type="hidden" id="video-id" value="{{ video.id }}">
+        <input type="text" id="username" placeholder="Your Name" class="form-control" required>
+        <textarea id="comment-text" placeholder="Write a comment..." class="form-control mt-2" required></textarea>
+        <button type="submit" class="btn btn-primary mt-2">Post Comment</button>
     </form>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const videoId = document.getElementById("video-id").value;
+
+        // Load Comments
+        function loadComments() {
+            fetch(`/comments/${videoId}`)
+                .then(response => response.json())
+                .then(data => {
+                    const commentsList = document.getElementById("comments-list");
+                    commentsList.innerHTML = "";
+                    data.forEach(comment => {
+                        const li = document.createElement("li");
+                        li.innerHTML = `<strong>${comment.username}:</strong> ${comment.text}`;
+                        commentsList.appendChild(li);
+                    });
+                });
+        }
+
+        loadComments();
+
+        // Submit Comment
+        document.getElementById("comment-form").addEventListener("submit", function (event) {
+            event.preventDefault();
+            const username = document.getElementById("username").value;
+            const text = document.getElementById("comment-text").value;
+
+            fetch(`/comments/${videoId}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username, text })
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById("username").value = "";
+                document.getElementById("comment-text").value = "";
+                loadComments(); // Refresh comments
+            });
+        });
+    });
+</script>
 {% endblock %}

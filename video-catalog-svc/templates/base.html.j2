@@ -3,17 +3,70 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Video Sharing App{% endblock %}</title>
+    <title>{% block title %}TTube{% endblock %}</title>
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+    <style>
+        /* Apply red and white theme */
+        body {
+            background-color: #ffffff; /* White background */
+            color: #d32f2f; /* Red text */
+        }
+
+        /* Navbar */
+        .navbar {
+            background-color: #d32f2f !important; /* Red navbar */
+        }
+
+        .navbar-brand {
+            font-weight: bold;
+            color: #ffffff !important; /* White text */
+        }
+
+        .nav-link {
+            color: #ffffff !important; /* White text */
+        }
+
+        .nav-link:hover {
+            color: #ffccbc !important; /* Light red on hover */
+        }
+
+        /* Buttons */
+        .btn-primary {
+            background-color: #d32f2f !important; /* Red buttons */
+            border-color: #b71c1c !important;
+        }
+
+        .btn-primary:hover {
+            background-color: #b71c1c !important;
+        }
+
+        /* Footer */
+        footer {
+            background-color: #d32f2f;
+            color: white;
+            padding: 10px;
+            margin-top: 20px;
+        }
+    </style>
 </head>
 <body>
 
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-        <a class="navbar-brand" href="/">Video Sharing</a>
-        <div class="collapse navbar-collapse">
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <a class="navbar-brand" href="/">TTube</a>
+        <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
             <ul class="navbar-nav ml-auto">
-                <li class="nav-item"><a class="nav-link" href="/videos">All Videos</a></li>
-                <li class="nav-item"><a class="nav-link" href="/add-video">Add Video</a></li>
+                <li class="nav-item"><a class="nav-link" href="/videos">Browse Videos</a></li>
+                <li class="nav-item"><a class="nav-link" href="/upload">Upload Video</a></li>
+
+                {% if session and session.get('user') %}
+                    <li class="nav-item"><a class="nav-link" href="/logout">Logout ({{ session['user'] }})</a></li>
+                {% else %}
+                    <li class="nav-item"><a class="nav-link" href="/login">Login</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/register">Sign Up</a></li>
+                {% endif %}
             </ul>
         </div>
     </nav>
@@ -23,7 +76,7 @@
     </div>
 
     <footer class="text-center mt-4">
-        <p>&copy; 2025 Video Sharing App</p>
+        <p>&copy; 2025 TTube</p>
     </footer>
 
 </body>

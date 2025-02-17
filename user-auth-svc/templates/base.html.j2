@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TTube - {% block title %}{% endblock %}</title>
+    <style>
+        /* Page Background */
+        body {
+            background-color: #ffffff; /* White Background */
+            color: #d32f2f; /* Red Text */
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Navbar */
+        .navbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 50px;
+            background: #d32f2f; /* Red Navbar */
+        }
+
+        .logo img {
+            height: 80px; /* Logo size */
+        }
+
+        .nav-links {
+            list-style: none;
+            display: flex;
+            gap: 20px;
+        }
+
+        .nav-links a {
+            color: white;
+            text-decoration: none;
+            font-size: 18px;
+        }
+
+        .nav-links a:hover {
+            color: #ffccbc; /* Lighter Red */
+        }
+
+        /* Buttons */
+        .btn {
+            background: #d32f2f;
+            border: none;
+            padding: 15px 30px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 5px;
+            color: white;
+        }
+
+        .btn:hover {
+            background: #b71c1c;
+        }
+
+        /* Form Fields */
+        .form-input {
+            width: 80%;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 5px;
+            font-size: 18px;
+            border: 1px solid #d32f2f;
+        }
+
+        /* Centered Content */
+        .container {
+            width: 50%;
+            margin: auto;
+            padding: 30px;
+            text-align: center;
+        }
+
+        /* Success Page Buttons */
+        .success-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        /* Error Message */
+        .error-message {
+            color: red;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="logo">
+            <img src="/static/ttube-logo.png" alt="TTube Logo">
+        </div>
+        <ul class="nav-links">
+            {% if session.username %}
+                <li><a href="/logout">Logout ({{ session.username }})</a></li>
+            {% else %}
+                <li><a href="http://localhost:5004/login">Login</a></li>
+                <li><a href="http://localhost:5004/register">Sign Up</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+
+    <div class="container">
+        {% block content %}{% endblock %}
+    </div>
+</body>
+</html>
