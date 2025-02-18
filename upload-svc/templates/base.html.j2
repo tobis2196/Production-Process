@@ -3,128 +3,66 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}TTube{% endblock %}</title>
+    <title>{% block title %}Video Upload Service{% endblock %}</title>
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
     <style>
-        /* Page Background */
+        /* Set primary red theme */
         body {
-            background-color: #ffffff; /* White Background */
-            color: #d32f2f; /* Red Text */
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 0;
+            background-color: #ffcccc; /* Light red background */
+            color: #8b0000; /* Dark red text */
         }
 
-        /* Navbar */
+        /* Navbar styling */
         .navbar {
-            background-color: #d32f2f !important; /* Red navbar */
+            background-color: #cc0000 !important; /* Dark red navbar */
         }
 
-        .navbar-brand {
-            font-weight: bold;
-            color: #ffffff !important; /* White text */
-        }
-
-        .nav-link {
+        .navbar-brand, .nav-link {
             color: #ffffff !important; /* White text */
         }
 
         .nav-link:hover {
-            color: #ffccbc !important; /* Light red hover */
+            color: #ffcccc !important; /* Light red hover effect */
         }
 
-        /* Buttons */
+        /* Footer styling */
+        footer {
+            background-color: #cc0000;
+            color: white;
+            padding: 10px;
+        }
+
+        /* Button styling */
         .btn-primary {
-            background-color: #d32f2f !important; /* Red button */
-            border-color: #b71c1c !important;
-            color: white !important;
+            background-color: #cc0000 !important; /* Dark red buttons */
+            border: none;
         }
 
         .btn-primary:hover {
-            background-color: #b71c1c !important;
-        }
-
-        /* Form Fields */
-        .form-input {
-            width: 100%;
-            padding: 12px;
-            margin: 10px 0;
-            border-radius: 5px;
-            font-size: 18px;
-            border: 1px solid #d32f2f;
-        }
-
-        /* Upload Button */
-        .upload-btn {
-            background-color: #d32f2f;
-            color: white;
-            padding: 15px;
-            font-size: 18px;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            width: 100%;
-        }
-
-        .upload-btn:hover {
-            background-color: #b71c1c;
-        }
-
-        /* Centered Content */
-        .container {
-            max-width: 600px;
-            margin: auto;
-            padding: 30px;
-            text-align: center;
-        }
-
-        /* Footer */
-        footer {
-            background-color: #d32f2f;
-            color: white;
-            padding: 10px;
-            margin-top: 20px;
-            text-align: center;
+            background-color:rgb(251, 251, 251) !important; /* Even darker red hover effect */
         }
     </style>
 </head>
 <body>
 
     <nav class="navbar navbar-expand-lg navbar-dark">
-        <a class="navbar-brand" href="/">TTube</a>
+        <a class="navbar-brand" href="/">Video Sharing App</a>
         <div class="collapse navbar-collapse">
             <ul class="navbar-nav ml-auto">
                 <li class="nav-item"><a class="nav-link" href="http://localhost:5002/videos">Browse Videos</a></li>
                 <li class="nav-item"><a class="nav-link" href="http://localhost:5003/upload">Upload Video</a></li>
-
-                {% if session and session.get('username') %}
-                    <li class="nav-item"><a class="nav-link" href="/logout">Logout ({{ session['username'] }})</a></li>
-                {% else %}
-                    <li class="nav-item"><a class="nav-link" href="http://localhost:5004/login">Login</a></li>
-                    <li class="nav-item"><a class="nav-link" href="http://localhost:5004/register">Sign Up</a></li>
-                {% endif %}
+                <li class="nav-item"><a class="nav-link" href="http://localhost:5004/login">Login</a></li>
+                <li class="nav-item"><a class="nav-link" href="http://localhost:5004/register">Register</a></li>
             </ul>
         </div>
     </nav>
 
     <div class="container mt-4">
-        <h2 class="text-center">Upload a Video</h2>
-        <form action="/upload" method="post" enctype="multipart/form-data">
-            <label for="title">Video Title</label>
-            <input type="text" id="title" name="title" class="form-input" placeholder="Enter video title">
-
-            <label for="description">Description</label>
-            <textarea id="description" name="description" class="form-input" placeholder="Enter video description"></textarea>
-
-            <label for="file">Upload Video File</label>
-            <input type="file" id="file" name="file" class="form-input">
-
-            <button type="submit" class="upload-btn">Upload Video</button>
-        </form>
+        {% block content %}{% endblock %}
     </div>
 
-    <footer>
-        <p>&copy; 2025 TTube</p>
+    <footer class="text-center mt-4">
+        <p>&copy; 2025 Video Sharing App</p>
     </footer>
 
 </body>

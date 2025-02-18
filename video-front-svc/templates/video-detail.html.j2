@@ -4,8 +4,10 @@
 <div class="container">
     <h2>{{ video.title }}</h2>
     <p>Uploaded by: {{ video.uploader }}</p>
+
+    <!-- Fixing the video URL to avoid double prefix issues -->
     <video controls width="100%">
-        <source src="{{ video.url }}" type="video/mp4">
+        <source src="{{ video.video_url | replace('http://localhost:8080/videos/http://localhost:8080/videos/', 'http://localhost:8080/videos/') }}" type="video/mp4">
         Your browser does not support the video tag.
     </video>
 
