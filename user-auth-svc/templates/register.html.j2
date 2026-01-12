@@ -4,6 +4,11 @@
 
 {% block content %}
     <h2 style="color:rgb(255, 0, 0);">Sign Up</h2>
+    {% if error %}
+    <div class="alert alert-danger" style="color: red; background-color: #ffe6e6; padding: 10px; margin-bottom: 15px; border-radius: 5px;">
+        {{ error }}
+    </div>
+    {% endif %}
     <form method="POST" action="/register">
         <input type="text" class="form-input" id="username" name="username" placeholder="Username" required>
         <input type="password" class="form-input" id="password" name="password" placeholder="Password" required>

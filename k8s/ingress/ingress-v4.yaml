@@ -1,0 +1,48 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: video-sharing-ingress-v4
+  namespace: video-sharing
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: video-sharing.local
+    http:
+      paths:
+      - path: /auth
+        pathType: Prefix
+        backend:
+          service:
+            name: user-auth
+            port:
+              number: 5000
+      - path: /catalog
+        pathType: Prefix
+        backend:
+          service:
+            name: video-catalog
+            port:
+              number: 5000
+      - path: /upload
+        pathType: Prefix
+        backend:
+          service:
+            name: video-upload
+            port:
+              number: 5000
+      - path: /add-video
+        pathType: Prefix
+        backend:
+          service:
+            name: video-upload
+            port:
+              number: 5000
+      - path: /videos
+        pathType: Prefix
+        backend:
+          service:
+            name: static-nginx
+            port:
+              number: 80

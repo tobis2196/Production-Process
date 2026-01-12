@@ -6,4 +6,5 @@ flask-sqlalchemy
 requests
 redis
 flask-session
+prometheus-client==0.19.0
 

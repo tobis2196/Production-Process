@@ -1,0 +1,100 @@
+version: '3.8'
+
+networks:
+  redis-net:
+    driver: bridge
+
+services:
+  redis-master:
+    image: redis:6.2-alpine
+    command: redis-server /usr/local/etc/redis/redis.conf
+    volumes:
+      - ./redis-ha/redis.conf:/usr/local/etc/redis/redis.conf
+    environment:
+      - REDIS_PASSWORD=test_password
+    ports:
+      - "6379:6379"
+    networks:
+      - redis-net
+
+  redis-replica-1:
+    image: redis:6.2-alpine
+    command: redis-server /usr/local/etc/redis/redis.conf --replicaof redis-master 6379
+    volumes:
+      - ./redis-ha/redis.conf:/usr/local/etc/redis/redis.conf
+    environment:
+      - REDIS_PASSWORD=test_password
+    networks:
+      - redis-net
+    depends_on:
+      - redis-master
+
+  redis-replica-2:
+    image: redis:6.2-alpine
+    command: redis-server /usr/local/etc/redis/redis.conf --replicaof redis-master 6379
+    volumes:
+      - ./redis-ha/redis.conf:/usr/local/etc/redis/redis.conf
+    environment:
+      - REDIS_PASSWORD=test_password
+    networks:
+      - redis-net
+    depends_on:
+      - redis-master
+
+  redis-sentinel-1:
+    image: redis:6.2-alpine
+    command: redis-sentinel /usr/local/etc/redis/sentinel.conf
+    volumes:
+      - ./redis-ha/sentinel.conf:/usr/local/etc/redis/sentinel.conf
+    environment:
+      - REDIS_PASSWORD=test_password
+    networks:
+      - redis-net
+    depends_on:
+      - redis-master
+      - redis-replica-1
+      - redis-replica-2
+
+  redis-sentinel-2:
+    image: redis:6.2-alpine
+    command: redis-sentinel /usr/local/etc/redis/sentinel.conf
+    volumes:
+      - ./redis-ha/sentinel.conf:/usr/local/etc/redis/sentinel.conf
+    environment:
+      - REDIS_PASSWORD=test_password
+    networks:
+      - redis-net
+    depends_on:
+      - redis-master
+      - redis-replica-1
+      - redis-replica-2
+
+  redis-sentinel-3:
+    image: redis:6.2-alpine
+    command: redis-sentinel /usr/local/etc/redis/sentinel.conf
+    volumes:
+      - ./redis-ha/sentinel.conf:/usr/local/etc/redis/sentinel.conf
+    environment:
+      - REDIS_PASSWORD=test_password
+    networks:
+      - redis-net
+    depends_on:
+      - redis-master
+      - redis-replica-1
+      - redis-replica-2
+
+  test-runner:
+    build:
+      context: ./video-catalog-svc
+      dockerfile: Dockerfile
+    environment:
+      - REDIS_PASSWORD=test_password
+    volumes:
+      - ./video-catalog-svc:/app
+    networks:
+      - redis-net
+    command: pytest -v test_redis_ha.py test_redis_failover.py
+    depends_on:
+      - redis-sentinel-1
+      - redis-sentinel-2
+      - redis-sentinel-3

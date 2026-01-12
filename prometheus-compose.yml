@@ -1,0 +1,54 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'video-sharing-local'
+    environment: 'development'
+
+scrape_configs:
+  # Video Catalog Service
+  - job_name: 'video-catalog'
+    static_configs:
+      - targets: ['video-catalog-svc:5000']
+        labels:
+          service: 'video-catalog'
+
+  # User Auth Service
+  - job_name: 'user-auth'
+    static_configs:
+      - targets: ['user-auth-svc:5000']
+        labels:
+          service: 'user-auth'
+
+  # Upload Service
+  - job_name: 'video-upload'
+    static_configs:
+      - targets: ['upload-svc:5000']
+        labels:
+          service: 'video-upload'
+
+  # Video Front Service
+  - job_name: 'video-front'
+    static_configs:
+      - targets: ['video-front-svc:5000']
+        labels:
+          service: 'video-front'
+
+  # Comments Service
+  - job_name: 'comments'
+    static_configs:
+      - targets: ['comments-svc:5000']
+        labels:
+          service: 'comments'
+
+  # Redis Exporter
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+        labels:
+          service: 'redis'
+
+  # Prometheus itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']

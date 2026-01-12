@@ -1,0 +1,36 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: video-sharing-ingress
+  namespace: video-sharing
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"  # Allow large video uploads
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: video-sharing.local  # We'll add this to /etc/hosts
+      nginx.ingress.kubernetes.io/rewrite-target: /$2
+      nginx.ingress.kubernetes.io/proxy-body-size: "100m"  # Allow large video uploads
+      paths:
+      - path: /auth
+        pathType: Prefix
+        backend:
+          service:
+            name: user-auth
+          - path: /auth(/|$)(.*)
+              number: 5000
+      - path: /catalog
+        pathType: Prefix
+        backend:
+          service:
+            name: video-catalog
+          - path: /catalog(/|$)(.*)
+              number: 5000
+      - path: /upload
+        pathType: Prefix
+        backend:
+          service:
+            name: video-upload
+          - path: /upload(/|$)(.*)
+              number: 5000

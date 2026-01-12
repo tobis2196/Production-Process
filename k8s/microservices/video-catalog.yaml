@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: video-catalog
+  namespace: video-sharing
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: video-catalog
+  template:
+    metadata:
+      labels:
+        app: video-catalog
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "5000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+      - name: video-catalog
+        image: video-catalog:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 5000
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 5000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        env:
+        - name: REDIS_HOST
+          value: "redis-ha-master"
+        - name: REDIS_PORT
+          value: "6379"
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: redis-ha-secret
+              key: redis-password
+        volumeMounts:
+        - name: video-storage
+          mountPath: /app/videos
+          readOnly: true
+      volumes:
+      - name: video-storage
+        persistentVolumeClaim:
+          claimName: video-storage-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: video-catalog
+  namespace: video-sharing
+spec:
+  selector:
+    app: video-catalog
+  ports:
+  - port: 5000
+    targetPort: 5000
+  type: ClusterIP

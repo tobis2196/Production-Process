@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: static-nginx-conf
+  namespace: video-sharing
+data:
+  nginx.conf: |
+    events {
+        worker_connections 1024;
+    }
+
+    http {
+        include       /etc/nginx/mime.types;
+        default_type  application/octet-stream;
+
+        server {
+            listen 80;
+            server_name localhost;
+
+            # Default root (for any static assets you might add later)
+            location / {
+                root   /usr/share/nginx/html;
+                index  index.html index.htm;
+                try_files $uri $uri/ =404;
+            }
+
+            # Explicit videos path serving files from the PVC at /usr/share/nginx/html/videos
+            location /videos/ {
+                root /usr/share/nginx/html;
+                autoindex on;
+                types {
+                    text/plain txt;
+                    video/mp4 mp4;
+                    video/webm webm;
+                    video/ogg ogg;
+                }
+
+                # Debug headers (useful during dev)
+                add_header X-Debug-Original-URI $request_uri;
+                add_header X-Debug-Request-Filename $request_filename;
+                add_header X-Debug-URI $uri;
+            }
+
+            error_page 404 /404.html;
+            location = /404.html {
+                root /usr/share/nginx/html;
+            }
+        }
+    }

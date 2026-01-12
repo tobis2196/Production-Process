@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+- 00-namespace-and-config.yaml
+- 01-redis.yaml
+- 02-video-catalog.yaml
+
+# We'll add more resources as we create them
+
+namespace: video-sharing
+
+images:
+- name: video-catalog-svc
+  newName: video-catalog-svc
+  newTag: latest
+
+# We'll add more configurations for Azure later
