@@ -14,6 +14,20 @@ spec:
       labels:
         app: redis-ha
     spec:
+      nodeSelector:
+        workload: stateful
+      tolerations:
+      - key: workload
+        operator: Equal
+        value: stateful
+        effect: NoSchedule
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app: redis-ha
+            topologyKey: kubernetes.io/hostname
       initContainers:
       - name: init-redis
         image: redis:7-alpine
@@ -22,14 +36,22 @@ spec:
         - -c
         - |
           set -ex
-          # Generate redis config based on pod ordinal
+          # Reuse Sentinel's current primary after restarts. On the first
+          # deployment only, pod 0 starts as primary and the others replicate it.
           ordinal=${HOSTNAME##*-}
-          if [ "$ordinal" = "0" ]; then
-            echo "Configuring as master"
-            cp /mnt/config/redis-master.conf /etc/redis/redis.conf
+          pod_host="$HOSTNAME.redis-ha.video-sharing.svc.cluster.local"
+          master_host=$(timeout 2 redis-cli -h redis-ha-sentinel -p 26379 --raw \
+            SENTINEL get-master-addr-by-name mymaster 2>/dev/null | head -n 1 || true)
+
+          cp /mnt/config/redis.conf /etc/redis/redis.conf
+          if [ -n "$master_host" ] && [ "$master_host" != "$HOSTNAME" ] && [ "$master_host" != "$pod_host" ]; then
+            echo "replicaof $master_host 6379" >> /etc/redis/redis.conf
+            echo "Configuring as replica of current primary $master_host"
+          elif [ -z "$master_host" ] && [ "$ordinal" != "0" ]; then
+            echo "replicaof redis-ha-0.redis-ha.video-sharing.svc.cluster.local 6379" >> /etc/redis/redis.conf
+            echo "Configuring as bootstrap replica"
           else
-            echo "Configuring as slave"
-            cp /mnt/config/redis-slave.conf /etc/redis/redis.conf
+            echo "Configuring as primary"
           fi
           
           # Replace password placeholder
@@ -76,7 +98,7 @@ spec:
             command:
             - sh
             - -c
-            - redis-cli -a $REDIS_PASSWORD ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
           initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
@@ -85,7 +107,7 @@ spec:
             command:
             - sh
             - -c
-            - redis-cli -a $REDIS_PASSWORD ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
           initialDelaySeconds: 10
           periodSeconds: 5
           timeoutSeconds: 3
@@ -97,9 +119,14 @@ spec:
         - -c
         - |
           set -ex
-          # Copy sentinel config and replace password
+          master_host=$(timeout 2 redis-cli -h redis-ha-sentinel -p 26379 --raw \
+            SENTINEL get-master-addr-by-name mymaster 2>/dev/null | head -n 1 || true)
+          master_host=${master_host:-redis-ha-0.redis-ha.video-sharing.svc.cluster.local}
+
+          # Copy Sentinel config and point it at the primary known at startup.
           cp /mnt/config/sentinel.conf /etc/redis/sentinel.conf
           sed -i "s/\${REDIS_PASSWORD}/$REDIS_PASSWORD/g" /etc/redis/sentinel.conf
+          sed -i "s/\${REDIS_MASTER_HOST}/$master_host/g" /etc/redis/sentinel.conf
           
           # Start sentinel
           redis-sentinel /etc/redis/sentinel.conf

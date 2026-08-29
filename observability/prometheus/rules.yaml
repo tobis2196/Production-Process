@@ -1,0 +1,56 @@
+groups:
+  - name: video-sharing-sli-recording
+    interval: 30s
+    rules:
+      - record: sli:catalog_availability:ratio_5m
+        expr: 1 - (sum(rate(video_catalog_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(video_catalog_requests_total[5m])), 0.001))
+      - record: sli:catalog_availability:ratio_30m
+        expr: 1 - (sum(rate(video_catalog_requests_total{status=~"5.."}[30m])) / clamp_min(sum(rate(video_catalog_requests_total[30m])), 0.001))
+      - record: sli:catalog_availability:ratio_1h
+        expr: 1 - (sum(rate(video_catalog_requests_total{status=~"5.."}[1h])) / clamp_min(sum(rate(video_catalog_requests_total[1h])), 0.001))
+      - record: sli:catalog_availability:ratio_6h
+        expr: 1 - (sum(rate(video_catalog_requests_total{status=~"5.."}[6h])) / clamp_min(sum(rate(video_catalog_requests_total[6h])), 0.001))
+      - record: sli:catalog_latency:p95_5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(video_catalog_request_duration_seconds_bucket[5m])))
+      - record: sli:upload_success:ratio_30m
+        expr: sum(rate(upload_operations_total{status="success"}[30m])) / clamp_min(sum(rate(upload_operations_total[30m])), 0.001)
+      - record: sli:frontend_availability:ratio_30m
+        expr: 1 - (sum(rate(video_front_requests_total{status=~"5.."}[30m])) / clamp_min(sum(rate(video_front_requests_total[30m])), 0.001))
+
+  - name: video-sharing-local-alerts
+    rules:
+      - alert: ApplicationTargetDown
+        expr: up{service=~"video-catalog|video-upload|user-auth|video-front|comments"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Application target {{ $labels.service }} is down"
+      - alert: RedisExporterDown
+        expr: up{job="redis"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The Redis exporter is unavailable"
+      - alert: HighCatalogErrorRate
+        expr: sum(rate(video_catalog_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(video_catalog_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Catalog error rate is above 5%"
+      - alert: CatalogLatencySLOBreach
+        expr: sli:catalog_latency:p95_5m > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Catalog p95 latency is above 500 ms"
+      - alert: UploadSuccessSLOBreach
+        expr: sli:upload_success:ratio_30m < 0.99 and sum(rate(upload_operations_total[30m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fewer than 99% of upload operations are succeeding"

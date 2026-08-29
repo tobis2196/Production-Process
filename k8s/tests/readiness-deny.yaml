@@ -1,0 +1,11 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: readiness-probe-test-deny-egress
+  namespace: video-sharing
+spec:
+  podSelector:
+    matchLabels:
+      probe-test: "true"
+  policyTypes:
+    - Egress

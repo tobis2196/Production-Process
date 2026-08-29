@@ -1,6 +1,7 @@
 import os
 import logging
-from flask import Flask, request, jsonify, render_template, redirect, g
+from flask import Flask, request, jsonify, render_template, redirect, g, session
+from flask_session import Session
 import requests
 from werkzeug.utils import secure_filename
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
@@ -10,6 +11,7 @@ import time
 # Try to import structured logging
 try:
     from shared.structured_logging import StructuredLogger, correlation_id_middleware, propagate_correlation_id
+    from shared.redis_connection import create_redis_client
     USE_STRUCTURED_LOGGING = True
 except ImportError:
     USE_STRUCTURED_LOGGING = False
@@ -49,8 +51,10 @@ else:
 # Configuration from environment variables
 UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', '/app/uploads')
 VIDEO_CATALOG_URL = os.getenv('VIDEO_CATALOG_URL', 'http://video-catalog-svc:5000')
-VIDEO_HOST = os.getenv('VIDEO_HOST', 'video-sharing.local')
-FRONT_HOST = os.getenv('FRONT_HOST', 'localhost:5002')
+PUBLIC_VIDEO_BASE_URL = os.getenv(
+    'PUBLIC_VIDEO_BASE_URL', 'http://localhost:8080/videos'
+)
+FRONT_URL = os.getenv('FRONT_URL', 'http://localhost:5002/videos')
 MAX_FILE_SIZE = int(os.getenv('MAX_FILE_SIZE', 500 * 1024 * 1024))  # 500MB default
 ALLOWED_EXTENSIONS = set(os.getenv('ALLOWED_EXTENSIONS', 'mp4,avi,mov,mkv,webm').split(','))
 
@@ -58,12 +62,22 @@ ALLOWED_EXTENSIONS = set(os.getenv('ALLOWED_EXTENSIONS', 'mp4,avi,mov,mkv,webm')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 app = Flask(__name__)
+app.secret_key = os.environ['SECRET_KEY']
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_SIZE
+app.config['SESSION_TYPE'] = 'redis'
+app.config['SESSION_PERMANENT'] = False
+app.config['SESSION_USE_SIGNER'] = True
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = os.getenv('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
+app.config['SESSION_KEY_PREFIX'] = 'ttube:'
+app.config['SESSION_REDIS'] = create_redis_client(db=1, decode_responses=False)
+Session(app)
 
 # Initialize correlation ID middleware
 if USE_STRUCTURED_LOGGING:
-    correlation_id_middleware(app)
+    correlation_id_middleware(app, logger)
 
 
 class ValidationError(Exception):
@@ -128,7 +142,7 @@ class VideoUploadService:
     
     def register_video(self, username, title, description, filename):
         """Register video metadata with catalog service"""
-        video_url = f"http://{VIDEO_HOST}/videos/{filename}"
+        video_url = f"{PUBLIC_VIDEO_BASE_URL.rstrip('/')}/{filename}"
         
         video_data = {
             'username': username,
@@ -141,11 +155,12 @@ class VideoUploadService:
             response = requests.post(
                 f"{self.catalog_url}/add-video",
                 json=video_data,
+                headers=propagate_correlation_id(),
                 timeout=10
             )
             response.raise_for_status()
             logger.info(f"Video registered in catalog: {filename}")
-            return video_url
+            return response.json().get('video_id')
         except requests.Timeout:
             logger.error("Catalog service timeout")
             raise UploadError("Catalog service is not responding")
@@ -156,6 +171,20 @@ class VideoUploadService:
 
 # Initialize service
 upload_service = VideoUploadService(UPLOAD_FOLDER, VIDEO_CATALOG_URL)
+
+
+@app.context_processor
+def inject_user():
+    return {'username': session.get('username')}
+
+
+def login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'username' not in session:
+            return redirect('/login')
+        return f(*args, **kwargs)
+    return decorated_function
 
 
 def track_metrics(f):
@@ -196,11 +225,12 @@ def health_check():
 
 @app.route('/ready')
 def readiness_check():
-    """Readiness check endpoint - verifies upload directory"""
+    """Readiness check endpoint - verifies storage and session Redis."""
     try:
         exists = os.path.exists(UPLOAD_FOLDER)
         writeable = os.access(UPLOAD_FOLDER, os.W_OK) if exists else False
         
+        app.config['SESSION_REDIS'].ping()
         if exists and writeable:
             return jsonify({
                 "status": "ready",
@@ -228,13 +258,14 @@ def metrics():
 
 @app.route('/add-video', methods=['POST'])
 @track_metrics
+@login_required
 def upload_video():
     """Upload a video file and register metadata"""
     try:
         # Validate file
         if "video" not in request.files:
             UPLOAD_OPERATIONS.labels(operation='upload', status='no_file').inc()
-            return jsonify({"error": "No file uploaded"}), 400
+            return render_template('upload.html.j2', error='Please select a video file.'), 400
         
         file = request.files["video"]
         upload_service.validate_file(file)
@@ -242,7 +273,7 @@ def upload_video():
         # Get and validate metadata
         title = request.form.get('title', '')
         description = request.form.get('description', '')
-        username = request.form.get('username', 'anonymous')
+        username = session['username']
         
         title, description = upload_service.validate_metadata(title, description)
         
@@ -250,22 +281,22 @@ def upload_video():
         filename = upload_service.save_file(file)
         
         # Register with catalog
-        video_url = upload_service.register_video(username, title, description, filename)
+        upload_service.register_video(username, title, description, filename)
         
         UPLOAD_OPERATIONS.labels(operation='upload', status='success').inc()
         logger.info(f"Video upload complete: {filename} by {username}")
         
         # Redirect back to the video list page
-        return redirect(f"http://{FRONT_HOST}/videos")
+        return redirect(FRONT_URL)
         
     except ValidationError as e:
         UPLOAD_OPERATIONS.labels(operation='upload', status='validation_error').inc()
         logger.warning(f"Validation error: {e}")
-        return jsonify({"error": "Invalid input", "details": str(e)}), 400
+        return render_template('upload.html.j2', error=str(e)), 400
     except UploadError as e:
         UPLOAD_OPERATIONS.labels(operation='upload', status='upload_error').inc()
         logger.error(f"Upload error: {e}")
-        return jsonify({"error": "Upload failed", "details": str(e)}), 500
+        return render_template('upload.html.j2', error=str(e)), 500
     except Exception as e:
         UPLOAD_OPERATIONS.labels(operation='upload', status='error').inc()
         logger.exception("Unexpected error during upload")
@@ -274,10 +305,53 @@ def upload_video():
 
 @app.route('/upload', methods=['GET'])
 @track_metrics
+@login_required
 def upload_page():
     """Returns the upload page"""
     return render_template('upload.html.j2')
 
 
+@app.errorhandler(413)
+def file_too_large(error):
+    return render_template(
+        'upload.html.j2', error='That video is too large. The maximum size is 500 MB.'
+    ), 413
+
+
+@app.route('/delete-video/<video_id>', methods=['POST'])
+@track_metrics
+@login_required
+def delete_video(video_id):
+    """Delete a video only when it belongs to the logged-in user."""
+    try:
+        response = requests.get(
+            f"{VIDEO_CATALOG_URL}/videos/{video_id}",
+            headers=propagate_correlation_id(),
+            timeout=5,
+        )
+        response.raise_for_status()
+        video = response.json()
+
+        if video.get('username') != session['username']:
+            return "You can only delete your own videos", 403
+
+        filename = os.path.basename(video['video_url'])
+        response = requests.delete(
+            f"{VIDEO_CATALOG_URL}/videos/{video_id}",
+            headers=propagate_correlation_id(),
+            timeout=5,
+        )
+        response.raise_for_status()
+
+        file_path = os.path.join(UPLOAD_FOLDER, filename)
+        if os.path.isfile(file_path):
+            os.remove(file_path)
+        logger.info("Video deleted", video_id=video_id, username=session['username'])
+        return redirect(FRONT_URL)
+    except requests.RequestException as e:
+        logger.error("Failed to delete video", video_id=video_id, error=str(e))
+        return "Could not delete the video", 500
+
+
 if __name__ == "__main__":
-    app.run(debug=True, host="0.0.0.0", port=5000)
+    app.run(debug=False, host="0.0.0.0", port=5000)

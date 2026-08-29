@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-alerts
+  namespace: video-sharing
+data:
+  alerts.yaml: |
+    groups:
+      - name: video-sharing-availability
+        rules:
+          - alert: ApplicationTargetDown
+            expr: up{job="application-pods",service=~"video-catalog|video-upload|user-auth|video-front|comments"} == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Application target {{ $labels.pod }} is down"
+              description: "Prometheus has failed to scrape this pod for two minutes."
+
+          - alert: RedisMemberDown
+            expr: up{job="redis"} == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Redis member {{ $labels.instance }} is unavailable"
+              description: "The exporter cannot scrape this Redis member."
+
+          - alert: RedisPrimaryMissing
+            expr: sum(redis_instance_info{job="redis",role="master"}) < 1
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "No Redis primary is visible"
+              description: "Sentinel failover may not have completed successfully."
+
+      - name: video-sharing-performance
+        rules:
+          - alert: HighCatalogErrorRate
+            expr: sum(rate(video_catalog_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(video_catalog_requests_total[5m])), 0.001) > 0.05
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Catalog error rate is above 5%"
+
+          - alert: HighUploadErrorRate
+            expr: sum(rate(upload_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(upload_requests_total[5m])), 0.001) > 0.05
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Upload error rate is above 5%"
+
+          - alert: HighContainerCPU
+            expr: sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="video-sharing",container!="",image!=""}[5m])) > 0.4
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Pod {{ $labels.pod }} is using more than 0.4 CPU cores"
+
+          - alert: HighContainerMemory
+            expr: sum by (pod) (container_memory_working_set_bytes{namespace="video-sharing",container!="",image!=""}) > 450 * 1024 * 1024
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Pod {{ $labels.pod }} is using more than 450 MiB"

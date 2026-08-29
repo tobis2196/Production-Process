@@ -1,0 +1,222 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../k8s
+  - video-storage.yaml
+
+images:
+  - name: video-catalog
+    newName: europe-west1-docker.pkg.dev/project-5bb97ee0-c3ec-426b-8b2/ttube-images/video-catalog
+    newTag: app-fixes-20260820
+  - name: video-upload
+    newName: europe-west1-docker.pkg.dev/project-5bb97ee0-c3ec-426b-8b2/ttube-images/video-upload
+    newTag: app-fixes-20260820
+  - name: user-auth
+    newName: europe-west1-docker.pkg.dev/project-5bb97ee0-c3ec-426b-8b2/ttube-images/user-auth
+    newTag: app-fixes-20260820
+  - name: video-front
+    newName: europe-west1-docker.pkg.dev/project-5bb97ee0-c3ec-426b-8b2/ttube-images/video-front
+    newTag: app-fixes-20260820
+  - name: comments
+    newName: europe-west1-docker.pkg.dev/project-5bb97ee0-c3ec-426b-8b2/ttube-images/comments
+    newTag: demo-20260820-125427
+
+patches:
+  - target:
+      kind: StorageClass
+      name: shared-storage
+    patch: |-
+      apiVersion: storage.k8s.io/v1
+      kind: StorageClass
+      metadata:
+        name: shared-storage
+      $patch: delete
+  - target:
+      kind: PersistentVolumeClaim
+      name: video-storage-pvc
+      namespace: video-sharing
+    patch: |-
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: video-storage-pvc
+        namespace: video-sharing
+      spec:
+        storageClassName: gcs-fuse-static
+        resources:
+          requests:
+            storage: 5Gi
+  - target:
+      kind: StatefulSet
+      name: elasticsearch
+      namespace: logging
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: elasticsearch
+        namespace: logging
+      spec:
+        volumeClaimTemplates:
+          - metadata:
+              name: es-data
+            spec:
+              accessModes:
+                - ReadWriteOnce
+              storageClassName: standard-rwo
+              resources:
+                requests:
+                  storage: 10Gi
+  - target:
+      kind: Deployment
+      name: video-catalog|video-upload|user-auth|video-front|comments|static-nginx
+      namespace: video-sharing
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ignored
+      spec:
+        template:
+          spec:
+            nodeSelector: null
+            tolerations: null
+  - target:
+      kind: StatefulSet
+      name: redis-ha
+      namespace: video-sharing
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: redis-ha
+      spec:
+        template:
+          spec:
+            nodeSelector: null
+            tolerations: null
+  - target:
+      kind: Deployment
+      name: video-catalog|video-upload|static-nginx
+      namespace: video-sharing
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ignored
+      spec:
+        template:
+          metadata:
+            annotations:
+              gke-gcsfuse/volumes: "true"
+              gke-gcsfuse/cpu-request: "1m"
+              gke-gcsfuse/memory-request: "64Mi"
+              gke-gcsfuse/ephemeral-storage-request: "1Gi"
+          spec:
+            serviceAccountName: video-storage
+  # The e2-medium demo nodes expose only 940m CPU after GKE reservations.
+  # Keep production limits unchanged, but use small scheduling requests here.
+  - target:
+      kind: Deployment
+      name: video-catalog|video-upload|user-auth|video-front|comments|static-nginx
+      namespace: video-sharing
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 1m
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 64Mi
+      - op: add
+        path: /spec/strategy
+        value:
+          type: RollingUpdate
+          rollingUpdate:
+            maxSurge: 0
+            maxUnavailable: 100%
+  - target:
+      kind: Deployment
+      name: grafana|prometheus|redis-exporter|kube-state-metrics
+      namespace: video-sharing
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 1m
+  - target:
+      kind: Deployment
+      name: grafana|prometheus
+      namespace: video-sharing
+    patch: |-
+      - op: add
+        path: /spec/strategy
+        value:
+          type: Recreate
+  - target:
+      kind: Deployment
+      name: kibana
+      namespace: logging
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 1m
+      - op: add
+        path: /spec/strategy
+        value:
+          type: Recreate
+  - target:
+      kind: DaemonSet
+      name: fluent-bit
+      namespace: logging
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 1m
+  - target:
+      kind: StatefulSet
+      name: elasticsearch
+      namespace: logging
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 1m
+  - target:
+      kind: StatefulSet
+      name: redis-ha
+      namespace: video-sharing
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 1m
+      - op: replace
+        path: /spec/template/spec/containers/1/resources/requests/cpu
+        value: 1m
+  # Tiny CPU requests exaggerate percentage-based HPA readings in the demo.
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: comments-hpa|user-auth-hpa|video-catalog-hpa|video-front-hpa|video-upload-hpa
+      namespace: video-sharing
+    patch: |-
+      - op: replace
+        path: /spec/maxReplicas
+        value: 4
+      - op: replace
+        path: /spec/metrics/0/resource/target/averageUtilization
+        value: 500
+      - op: add
+        path: /spec/behavior
+        value:
+          scaleDown:
+            stabilizationWindowSeconds: 0
+            policies:
+              - type: Percent
+                value: 100
+                periodSeconds: 15
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: user-auth-hpa|video-catalog-hpa|video-upload-hpa
+      namespace: video-sharing
+    patch: |-
+      - op: replace
+        path: /spec/metrics/1/resource/target/averageUtilization
+        value: 200

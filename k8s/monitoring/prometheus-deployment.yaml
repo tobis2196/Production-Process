@@ -56,6 +56,11 @@ spec:
         app: prometheus
     spec:
       serviceAccountName: prometheus
+      securityContext:
+        fsGroup: 65534
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: prometheus
         image: prom/prometheus:v2.48.0
@@ -74,6 +79,8 @@ spec:
           mountPath: /etc/prometheus
         - name: prometheus-storage
           mountPath: /prometheus
+        - name: prometheus-alerts
+          mountPath: /etc/prometheus/rules
         resources:
           requests:
             cpu: 200m
@@ -100,6 +107,13 @@ spec:
       - name: prometheus-storage
         persistentVolumeClaim:
           claimName: prometheus-storage-pvc
+      - name: prometheus-alerts
+        projected:
+          sources:
+            - configMap:
+                name: prometheus-alerts
+            - configMap:
+                name: prometheus-slo-rules
 ---
 apiVersion: v1
 kind: Service

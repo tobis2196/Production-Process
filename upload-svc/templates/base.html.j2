@@ -49,10 +49,15 @@
         <a class="navbar-brand" href="/">Video Sharing App</a>
         <div class="collapse navbar-collapse">
             <ul class="navbar-nav ml-auto">
-                <li class="nav-item"><a class="nav-link" href="http://localhost:5002/videos">Browse Videos</a></li>
-                <li class="nav-item"><a class="nav-link" href="http://localhost:5003/upload">Upload Video</a></li>
-                <li class="nav-item"><a class="nav-link" href="http://localhost:5004/login">Login</a></li>
-                <li class="nav-item"><a class="nav-link" href="http://localhost:5004/register">Register</a></li>
+                <li class="nav-item"><a class="nav-link" href="/videos">Browse Videos</a></li>
+                <li class="nav-item"><a class="nav-link" href="/upload">Upload Video</a></li>
+                {% if username %}
+                <li class="nav-item"><span class="nav-link">{{ username }}</span></li>
+                <li class="nav-item"><a class="nav-link" href="/logout">Logout</a></li>
+                {% else %}
+                <li class="nav-item"><a class="nav-link" href="/login">Login</a></li>
+                <li class="nav-item"><a class="nav-link" href="/register">Register</a></li>
+                {% endif %}
             </ul>
         </div>
     </nav>

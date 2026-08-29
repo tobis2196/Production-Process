@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-slo-rules
+  namespace: video-sharing
+data:
+  slo-rules.yaml: |
+    groups:
+      - name: video-sharing-sli-recording
+        interval: 30s
+        rules:
+          - record: sli:catalog_availability:ratio_5m
+            expr: 1 - (sum(rate(video_catalog_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(video_catalog_requests_total[5m])), 0.001))
+          - record: sli:catalog_availability:ratio_30m
+            expr: 1 - (sum(rate(video_catalog_requests_total{status=~"5.."}[30m])) / clamp_min(sum(rate(video_catalog_requests_total[30m])), 0.001))
+          - record: sli:catalog_availability:ratio_1h
+            expr: 1 - (sum(rate(video_catalog_requests_total{status=~"5.."}[1h])) / clamp_min(sum(rate(video_catalog_requests_total[1h])), 0.001))
+          - record: sli:catalog_availability:ratio_6h
+            expr: 1 - (sum(rate(video_catalog_requests_total{status=~"5.."}[6h])) / clamp_min(sum(rate(video_catalog_requests_total[6h])), 0.001))
+          - record: sli:catalog_latency:p95_5m
+            expr: histogram_quantile(0.95, sum by (le) (rate(video_catalog_request_duration_seconds_bucket[5m])))
+          - record: sli:upload_success:ratio_30m
+            expr: sum(rate(upload_operations_total{status="success"}[30m])) / clamp_min(sum(rate(upload_operations_total[30m])), 0.001)
+          - record: sli:frontend_availability:ratio_30m
+            expr: 1 - (sum(rate(video_front_requests_total{status=~"5.."}[30m])) / clamp_min(sum(rate(video_front_requests_total[30m])), 0.001))
+
+      - name: video-sharing-slo-alerts
+        rules:
+          # 99.9% availability allows a 0.1% error rate. A 14.4x burn rate
+          # consumes 2% of the monthly budget in one hour.
+          - alert: CatalogErrorBudgetFastBurn
+            expr: (1 - sli:catalog_availability:ratio_1h) > (14.4 * 0.001) and (1 - sli:catalog_availability:ratio_5m) > (14.4 * 0.001)
+            for: 2m
+            labels:
+              severity: critical
+              slo: catalog-availability
+            annotations:
+              summary: "Catalog is rapidly consuming its availability budget"
+              description: "Both the 5-minute and 1-hour error rates exceed the 14.4x burn threshold."
+
+          # A 6x burn rate across both windows is slower but still requires
+          # investigation before the monthly error budget is exhausted.
+          - alert: CatalogErrorBudgetSlowBurn
+            expr: (1 - sli:catalog_availability:ratio_6h) > (6 * 0.001) and (1 - sli:catalog_availability:ratio_30m) > (6 * 0.001)
+            for: 15m
+            labels:
+              severity: warning
+              slo: catalog-availability
+            annotations:
+              summary: "Catalog is steadily consuming its availability budget"
+
+          - alert: CatalogLatencySLOBreach
+            expr: sli:catalog_latency:p95_5m > 0.5
+            for: 10m
+            labels:
+              severity: warning
+              slo: catalog-latency
+            annotations:
+              summary: "Catalog p95 latency is above 500 ms"
+
+          - alert: UploadSuccessSLOBreach
+            expr: sli:upload_success:ratio_30m < 0.99 and sum(rate(upload_operations_total[30m])) > 0
+            for: 10m
+            labels:
+              severity: warning
+              slo: upload-success
+            annotations:
+              summary: "Fewer than 99% of upload operations are succeeding"

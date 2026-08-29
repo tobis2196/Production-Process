@@ -17,7 +17,7 @@ class TestRedisFailover(unittest.TestCase):
         cls.redis_client = HARedisClient(
             sentinel_hosts=[('redis-sentinel', 26379)],
             master_name='mymaster',
-            password=os.getenv('REDIS_PASSWORD', 'your_test_password')
+            password=os.environ['REDIS_PASSWORD']
         )
         
     def setUp(self):

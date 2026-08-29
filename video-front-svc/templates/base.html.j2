@@ -49,14 +49,14 @@
         <a class="navbar-brand" href="/">TTube</a>
         <div class="collapse navbar-collapse">
             <ul class="navbar-nav ml-auto">
-                <li class="nav-item"><a class="nav-link" href="http://localhost:85/videos">Browse Videos</a></li>
-                <li class="nav-item"><a class="nav-link" href="http://localhost:85/upload">Upload Video</a></li>
+                <li class="nav-item"><a class="nav-link" href="/videos">Browse Videos</a></li>
+                <li class="nav-item"><a class="nav-link" href="/upload">Upload Video</a></li>
                 {% if username %}
                 <li class="nav-item"><a class="nav-link" href="#">{{ username }}</a></li>
-                <li class="nav-item"><a class="nav-link" href="http://localhost:85/logout">Logout</a></li>
+                <li class="nav-item"><a class="nav-link" href="/logout">Logout</a></li>
                 {% else %}
-                <li class="nav-item"><a class="nav-link" href="http://localhost:85/login">Login</a></li>
-                <li class="nav-item"><a class="nav-link" href="http://localhost:85/register">Sign Up</a></li>
+                <li class="nav-item"><a class="nav-link" href="/login">Login</a></li>
+                <li class="nav-item"><a class="nav-link" href="/register">Sign Up</a></li>
                 {% endif %}
             </ul>
         </div>

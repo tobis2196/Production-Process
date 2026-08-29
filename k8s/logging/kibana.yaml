@@ -6,14 +6,13 @@ metadata:
   labels:
     app: kibana
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app: kibana
   ports:
     - name: http
       port: 5601
       targetPort: 5601
-      nodePort: 30561
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -46,6 +45,27 @@ spec:
           ports:
             - containerPort: 5601
               name: http
+          startupProbe:
+            httpGet:
+              path: /kibana/api/status
+              port: 5601
+            failureThreshold: 60
+            periodSeconds: 5
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /kibana/api/status
+              port: 5601
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /kibana/api/status
+              port: 5601
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
           resources:
             requests:
               cpu: "100m"
@@ -59,6 +79,10 @@ kind: Ingress
 metadata:
   name: kibana-ingress
   namespace: logging
+  annotations:
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: kibana-basic-auth
+    nginx.ingress.kubernetes.io/auth-realm: "Authentication required for Kibana"
 spec:
   ingressClassName: nginx
   rules:

@@ -1952,7 +1952,7 @@ Scripts:
 **Deployment:**
 ```bash
 # Deploy entire stack
-kubectl apply -k k8s/base/
+kubectl apply -k k8s/
 
 # Check pod status
 kubectl get pods -n video-sharing -o wide

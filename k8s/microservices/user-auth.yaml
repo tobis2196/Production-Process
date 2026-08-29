@@ -17,10 +17,36 @@ spec:
         prometheus.io/port: "5000"
         prometheus.io/path: "/metrics"
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        workload: compute
+      tolerations:
+      - key: workload
+        operator: Equal
+        value: compute
+        effect: NoSchedule
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app: user-auth
       containers:
       - name: user-auth
         image: user-auth:latest
-        imagePullPolicy: Never
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 100
+          runAsGroup: 101
         ports:
         - containerPort: 5000
         startupProbe:
@@ -54,15 +80,31 @@ spec:
             cpu: 500m
             memory: 512Mi
         env:
-        - name: REDIS_HOST
-          value: "redis-ha-master"
-        - name: REDIS_PORT
-          value: "6379"
+        - name: REDIS_SENTINEL_HOSTS
+          value: "redis-ha-0.redis-ha:26379,redis-ha-1.redis-ha:26379,redis-ha-2.redis-ha:26379"
+        - name: REDIS_MASTER_NAME
+          value: "mymaster"
+        - name: REDIRECT_URL
+          value: "/videos"
+        - name: USERS_REDIS_DB
+          value: "3"
         - name: REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
               name: redis-ha-secret
               key: redis-password
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: application-secret
+              key: secret-key
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
 ---
 apiVersion: v1
 kind: Service

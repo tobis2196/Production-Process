@@ -93,15 +93,13 @@
 </head>
 <body>
     <nav class="navbar">
-        <div class="logo">
-            <img src="/static/ttube-logo.png" alt="TTube Logo">
-        </div>
+        <div class="logo"><a href="/" style="color: white; text-decoration: none; font-size: 32px; font-weight: bold;">TTube</a></div>
         <ul class="nav-links">
             {% if session.username %}
                 <li><a href="/logout">Logout ({{ session.username }})</a></li>
             {% else %}
-                <li><a href="http://localhost:5004/login">Login</a></li>
-                <li><a href="http://localhost:5004/register">Sign Up</a></li>
+                <li><a href="/login">Login</a></li>
+                <li><a href="/register">Sign Up</a></li>
             {% endif %}
         </ul>
     </nav>

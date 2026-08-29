@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kibana-dashboard-provisioner
+  namespace: logging
+spec:
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        app: kibana-dashboard-provisioner
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: provisioner
+          image: curlimages/curl:8.7.1
+          command: [sh, -c]
+          args:
+            - |
+              set -eu
+              until curl --fail --silent http://kibana:5601/kibana/api/status >/dev/null; do
+                echo "Waiting for Kibana"
+                sleep 10
+              done
+              curl --fail --silent --show-error \
+                -H 'kbn-xsrf: true' \
+                -F file=@/saved-objects/video-logging.ndjson \
+                'http://kibana:5601/kibana/api/saved_objects/_import?overwrite=true'
+          volumeMounts:
+            - name: saved-objects
+              mountPath: /saved-objects
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      volumes:
+        - name: saved-objects
+          configMap:
+            name: kibana-saved-objects

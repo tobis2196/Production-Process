@@ -5,6 +5,11 @@
 {% block content %}
     <div class="container">
         <h1 class="text-center">Upload a Video</h1>
+        <p class="text-center">Allowed formats: MP4, AVI, MOV, MKV and WebM. Maximum size: 500 MB.</p>
+
+        {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endif %}
         
         <form action="/add-video" method="POST" enctype="multipart/form-data" class="mt-4">
             <div class="form-group">
@@ -19,7 +24,7 @@
 
             <div class="form-group">
                 <label for="video"><strong>Upload Video File</strong></label>
-                <input type="file" name="video" class="form-control-file" accept="video/*" required>
+                <input type="file" id="video" name="video" class="form-control-file" accept="video/*" required>
             </div>
 
             <div class="form-group">
@@ -27,4 +32,14 @@
             </div>
         </form>
     </div>
+    <script>
+        document.querySelector('form').addEventListener('submit', function (event) {
+            const file = document.getElementById('video').files[0];
+            const maximumSize = 500 * 1024 * 1024;
+            if (file && file.size > maximumSize) {
+                event.preventDefault();
+                alert('That video is too large. The maximum size is 500 MB.');
+            }
+        });
+    </script>
 {% endblock %}

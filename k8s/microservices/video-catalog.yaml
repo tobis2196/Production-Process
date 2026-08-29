@@ -17,10 +17,36 @@ spec:
         prometheus.io/port: "5000"
         prometheus.io/path: "/metrics"
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        workload: compute
+      tolerations:
+      - key: workload
+        operator: Equal
+        value: compute
+        effect: NoSchedule
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app: video-catalog
       containers:
       - name: video-catalog
         image: video-catalog:latest
-        imagePullPolicy: Never
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 100
+          runAsGroup: 101
         ports:
         - containerPort: 5000
         startupProbe:
@@ -55,20 +81,27 @@ spec:
             cpu: 500m
             memory: 512Mi
         env:
-        - name: REDIS_HOST
-          value: "redis-ha-master"
-        - name: REDIS_PORT
-          value: "6379"
+        - name: REDIS_SENTINEL_HOSTS
+          value: "redis-ha-0.redis-ha:26379,redis-ha-1.redis-ha:26379,redis-ha-2.redis-ha:26379"
+        - name: REDIS_MASTER_NAME
+          value: "mymaster"
+        - name: CATALOG_KEY
+          value: "video_catalog"
         - name: REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
               name: redis-ha-secret
               key: redis-password
         volumeMounts:
+        - name: tmp
+          mountPath: /tmp
         - name: video-storage
           mountPath: /app/videos
           readOnly: true
       volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
       - name: video-storage
         persistentVolumeClaim:
           claimName: video-storage-pvc

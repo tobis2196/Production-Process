@@ -5,6 +5,9 @@ global:
     cluster: 'video-sharing-local'
     environment: 'development'
 
+rule_files:
+  - /etc/prometheus/rules/rules.yaml
+
 scrape_configs:
   # Video Catalog Service
   - job_name: 'video-catalog'

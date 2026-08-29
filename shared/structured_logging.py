@@ -5,8 +5,8 @@ This enables distributed tracing across service calls.
 import logging
 import json
 import uuid
-from datetime import datetime
-from flask import request, g
+from datetime import datetime, timezone
+from flask import request, g, has_request_context
 from functools import wraps
 
 
@@ -23,19 +23,17 @@ class StructuredLogger:
         handler = logging.StreamHandler()
         handler.setFormatter(JsonFormatter(service_name))
         
-        self.logger.handlers = []
+        self.logger.handlers.clear()
         self.logger.addHandler(handler)
         self.logger.setLevel(logging.INFO)
+        self.logger.propagate = False
     
     def _add_context(self, extra):
         """Add correlation ID and service context to log record"""
-        context = {
-            'service': self.service_name,
-            'correlation_id': getattr(g, 'correlation_id', None),
-            'timestamp': datetime.utcnow().isoformat() + 'Z'
-        }
+        context = {'service': self.service_name}
         
-        if hasattr(request, 'endpoint'):
+        if has_request_context():
+            context['correlation_id'] = getattr(g, 'correlation_id', None)
             context['endpoint'] = request.endpoint
             context['method'] = request.method
             context['path'] = request.path
@@ -78,7 +76,7 @@ class JsonFormatter(logging.Formatter):
     def format(self, record):
         """Format log record as JSON"""
         log_data = {
-            'timestamp': datetime.utcnow().isoformat() + 'Z',
+            'timestamp': datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
             'service': self.service_name,
             'level': record.levelname,
             'message': record.getMessage(),
@@ -114,7 +112,7 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(log_data)
 
 
-def correlation_id_middleware(app):
+def correlation_id_middleware(app, logger=None):
     """
     Flask middleware to generate/extract correlation IDs from requests
     """
@@ -123,33 +121,39 @@ def correlation_id_middleware(app):
     def before_request():
         """Extract or generate correlation ID before each request"""
         # Try to get correlation ID from header (passed from upstream service)
-        correlation_id = request.headers.get('X-Correlation-ID')
+        correlation_id = request.headers.get('X-Correlation-ID', '').strip()
         
         # If not present, generate a new one
-        if not correlation_id:
+        if not correlation_id or len(correlation_id) > 128:
             correlation_id = str(uuid.uuid4())
         
         # Store in Flask's g object for use throughout the request
         g.correlation_id = correlation_id
-        g.request_start_time = datetime.utcnow()
+        g.request_start_time = datetime.now(timezone.utc)
     
     @app.after_request
     def after_request(response):
         """Add correlation ID to response headers"""
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-Frame-Options'] = 'DENY'
+        response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+        response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
         if hasattr(g, 'correlation_id'):
             response.headers['X-Correlation-ID'] = g.correlation_id
         
         # Log request completion
         if hasattr(g, 'request_start_time'):
-            duration = (datetime.utcnow() - g.request_start_time).total_seconds()
-            app.logger.info(
-                f"Request completed: {request.method} {request.path}",
-                extra={
-                    'correlation_id': getattr(g, 'correlation_id', None),
-                    'status_code': response.status_code,
-                    'duration_seconds': duration
-                }
-            )
+            duration = (datetime.now(timezone.utc) - g.request_start_time).total_seconds()
+            request_logger = logger or app.logger
+            request_fields = {
+                'status_code': response.status_code,
+                'duration_seconds': round(duration, 6)
+            }
+            if isinstance(request_logger, StructuredLogger):
+                request_logger.info("Request completed", **request_fields)
+            else:
+                request_fields['correlation_id'] = getattr(g, 'correlation_id', None)
+                request_logger.info("Request completed", extra=request_fields)
         
         return response
 
@@ -160,7 +164,7 @@ def propagate_correlation_id():
     Usage: requests.get(url, headers=propagate_correlation_id())
     """
     headers = {}
-    if hasattr(g, 'correlation_id'):
+    if has_request_context() and hasattr(g, 'correlation_id'):
         headers['X-Correlation-ID'] = g.correlation_id
     return headers
 

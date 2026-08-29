@@ -9,96 +9,89 @@ data:
       scrape_interval: 15s
       evaluation_interval: 15s
       external_labels:
-        cluster: 'video-sharing-cluster'
-        environment: 'production'
-    
+        cluster: video-sharing-aks
+        environment: production
+
+    rule_files:
+      - /etc/prometheus/rules/*.yaml
+
     scrape_configs:
-      # Kubernetes API server
-      - job_name: 'kubernetes-apiservers'
+      - job_name: prometheus
+        static_configs:
+          - targets: [localhost:9090]
+
+      # One discovery job scrapes each annotated application pod directly.
+      - job_name: application-pods
         kubernetes_sd_configs:
-        - role: endpoints
+          - role: pod
+            namespaces:
+              names: [video-sharing]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: service
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+
+      # Kubelet and cAdvisor are reached through the authenticated API proxy.
+      - job_name: kubernetes-nodes
         scheme: https
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
         tls_config:
           ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
-        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
-        relabel_configs:
-        - source_labels: [__meta_kubernetes_namespace, __meta_kubernetes_service_name, __meta_kubernetes_endpoint_port_name]
-          action: keep
-          regex: default;kubernetes;https
-      
-      # Kubernetes nodes
-      - job_name: 'kubernetes-nodes'
         kubernetes_sd_configs:
-        - role: node
+          - role: node
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: node
+
+      - job_name: kubernetes-cadvisor
         scheme: https
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
         tls_config:
           ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
-        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
-        relabel_configs:
-        - action: labelmap
-          regex: __meta_kubernetes_node_label_(.+)
-      
-      # Kubernetes pods
-      - job_name: 'kubernetes-pods'
         kubernetes_sd_configs:
-        - role: pod
-          namespaces:
-            names:
-            - video-sharing
+          - role: node
         relabel_configs:
-        - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
-          action: keep
-          regex: true
-        - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
-          action: replace
-          target_label: __metrics_path__
-          regex: (.+)
-        - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
-          action: replace
-          regex: ([^:]+)(?::\d+)?;(\d+)
-          replacement: $1:$2
-          target_label: __address__
-        - action: labelmap
-          regex: __meta_kubernetes_pod_label_(.+)
-        - source_labels: [__meta_kubernetes_namespace]
-          action: replace
-          target_label: kubernetes_namespace
-        - source_labels: [__meta_kubernetes_pod_name]
-          action: replace
-          target_label: kubernetes_pod_name
-      
-      # Application services
-      - job_name: 'video-catalog'
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: node
+
+      # The multi-target exporter scrapes every Redis member, so primary
+      # promotion does not make monitoring follow one hard-coded pod.
+      - job_name: redis
+        metrics_path: /scrape
         static_configs:
-        - targets: ['video-catalog:5000']
-          labels:
-            service: 'video-catalog'
-      
-      - job_name: 'user-auth'
-        static_configs:
-        - targets: ['user-auth:5000']
-          labels:
-            service: 'user-auth'
-      
-      - job_name: 'video-upload'
-        static_configs:
-        - targets: ['video-upload:5000']
-          labels:
-            service: 'video-upload'
-      
-      # Redis HA monitoring
-      - job_name: 'redis-ha'
-        static_configs:
-        - targets: 
-          - 'redis-ha-0.redis-ha:6379'
-          - 'redis-ha-1.redis-ha:6379'
-          - 'redis-ha-2.redis-ha:6379'
-          labels:
-            service: 'redis-ha'
-      
-      # Redis Exporter for detailed metrics
-      - job_name: 'redis-exporter'
-        static_configs:
-        - targets: ['redis-exporter:9121']
-          labels:
-            service: 'redis'
+          - targets:
+              - redis://redis-ha-0.redis-ha:6379
+              - redis://redis-ha-1.redis-ha:6379
+              - redis://redis-ha-2.redis-ha:6379
+        relabel_configs:
+          - source_labels: [__address__]
+            target_label: __param_target
+          - source_labels: [__param_target]
+            target_label: instance
+          - target_label: __address__
+            replacement: redis-exporter:9121

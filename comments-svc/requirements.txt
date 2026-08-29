@@ -1,5 +1,6 @@
-flask
-flask-cors
-redis
-requests
+Flask==3.0.3
+Flask-Session==0.8.0
+gunicorn==22.0.0
+prometheus-client==0.20.0
+redis==5.0.8
 

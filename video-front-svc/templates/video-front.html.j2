@@ -8,11 +8,18 @@
         {% for video in videos %}
         <div class="col-md-4">
             <div class="card mb-4">
-                <img src="{{ video.thumbnail_url }}" class="card-img-top" alt="Thumbnail">
+                <video class="card-img-top" preload="metadata" muted>
+                    <source src="{{ video.video_url }}">
+                </video>
                 <div class="card-body">
                     <h5 class="card-title">{{ video.title }}</h5>
                     <p class="card-text">Uploaded by: {{ video.username }}</p>
                     <a href="/videos/{{ video.video_id }}" class="btn btn-primary">Watch</a>
+                    {% if username == video.username %}
+                    <form action="/delete-video/{{ video.video_id }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this video?');">
+                        <button type="submit" class="btn btn-danger">Delete</button>
+                    </form>
+                    {% endif %}
                 </div>
             </div>
         </div>

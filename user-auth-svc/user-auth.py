@@ -1,6 +1,6 @@
 from flask import Flask, request, session, redirect, render_template, jsonify, g
 from flask_session import Session
-import redis
+from werkzeug.security import check_password_hash, generate_password_hash
 import os
 import logging
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
@@ -11,6 +11,7 @@ import re
 # Try to import structured logging
 try:
     from shared.structured_logging import StructuredLogger, correlation_id_middleware
+    from shared.redis_connection import create_redis_client
     USE_STRUCTURED_LOGGING = True
 except ImportError:
     USE_STRUCTURED_LOGGING = False
@@ -45,22 +46,22 @@ else:
 app = Flask(__name__, static_folder="static", template_folder="templates")
 
 # Configuration from environment variables
-app.secret_key = os.getenv('SECRET_KEY', 'super_secret_key')
+app.secret_key = os.environ['SECRET_KEY']
 app.config['SESSION_TYPE'] = 'redis'
 app.config['SESSION_PERMANENT'] = False
 app.config['SESSION_USE_SIGNER'] = True
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = os.getenv('SESSION_COOKIE_SECURE', 'false').lower() == 'true'
 app.config['SESSION_KEY_PREFIX'] = os.getenv('SESSION_KEY_PREFIX', 'ttube:')
-app.config['SESSION_REDIS'] = redis.Redis(
-    host=os.getenv('REDIS_HOST', 'video-db'),
-    port=int(os.getenv('REDIS_PORT', '6379')),
-    password=os.getenv('REDIS_PASSWORD', None),
-    db=int(os.getenv('REDIS_DB', '1'))
+app.config['SESSION_REDIS'] = create_redis_client(
+    db=int(os.getenv('REDIS_DB', '1')), decode_responses=False
 )
 Session(app)
 
 # Initialize correlation ID middleware
 if USE_STRUCTURED_LOGGING:
-    correlation_id_middleware(app)
+    correlation_id_middleware(app, logger)
 
 
 class ValidationError(Exception):
@@ -77,8 +78,8 @@ class UserAuthService:
     """User authentication service with production-grade patterns"""
     
     def __init__(self):
-        self.users = {}  # In-memory storage for demo purposes
-        self.redirect_url = os.getenv('REDIRECT_URL', 'http://localhost:85/videos')
+        self.users = create_redis_client(db=int(os.getenv('USERS_REDIS_DB', '3')))
+        self.redirect_url = os.getenv('REDIRECT_URL', '/videos')
         
     def validate_username(self, username):
         """Validate username format"""
@@ -116,12 +117,13 @@ class UserAuthService:
         username = self.validate_username(username)
         password = self.validate_password(password)
         
-        if username in self.users:
+        user_key = f"user:{username}"
+        if self.users.exists(user_key):
             AUTH_OPERATIONS.labels(operation='register', status='duplicate').inc()
             raise AuthenticationError("User already exists. Please login instead.")
         
-        # In production, hash the password
-        self.users[username] = {"password": password}
+        password_hash = generate_password_hash(password)
+        self.users.hset(user_key, mapping={"password_hash": password_hash})
         AUTH_OPERATIONS.labels(operation='register', status='success').inc()
         logger.info(f"New user registered: {username}")
         return username
@@ -131,13 +133,13 @@ class UserAuthService:
         username = self.validate_username(username)
         password = self.validate_password(password)
         
-        user_info = self.users.get(username)
+        user_info = self.users.hgetall(f"user:{username}")
         
         if not user_info:
             AUTH_OPERATIONS.labels(operation='login', status='user_not_found').inc()
             raise AuthenticationError("User not found. Please register first.")
         
-        if user_info['password'] != password:
+        if not check_password_hash(user_info['password_hash'], password):
             AUTH_OPERATIONS.labels(operation='login', status='invalid_password').inc()
             raise AuthenticationError("Invalid password. Please try again.")
         
@@ -276,4 +278,4 @@ def home():
 
 
 if __name__ == '__main__':
-    app.run(debug=True, host="0.0.0.0", port=5000)
+    app.run(debug=False, host="0.0.0.0", port=5000)

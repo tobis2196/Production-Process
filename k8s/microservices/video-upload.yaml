@@ -17,12 +17,63 @@ spec:
         prometheus.io/port: "5000"
         prometheus.io/path: "/metrics"
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 101
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        workload: compute
+      tolerations:
+      - key: workload
+        operator: Equal
+        value: compute
+        effect: NoSchedule
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app: video-upload
       containers:
       - name: video-upload
         image: video-upload:latest
-        imagePullPolicy: Never
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 100
+          runAsGroup: 101
         ports:
         - containerPort: 5000
+        env:
+        - name: VIDEO_CATALOG_URL
+          value: "http://video-catalog:5000"
+        - name: PUBLIC_VIDEO_BASE_URL
+          value: "/media"
+        - name: FRONT_URL
+          value: "/videos"
+        - name: UPLOAD_FOLDER
+          value: "/app/uploads"
+        - name: REDIS_SENTINEL_HOSTS
+          value: "redis-ha-0.redis-ha:26379,redis-ha-1.redis-ha:26379,redis-ha-2.redis-ha:26379"
+        - name: REDIS_MASTER_NAME
+          value: "mymaster"
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: redis-ha-secret
+              key: redis-password
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: application-secret
+              key: secret-key
         startupProbe:
           httpGet:
             path: /health
@@ -54,9 +105,14 @@ spec:
             cpu: 500m
             memory: 512Mi
         volumeMounts:
+        - name: tmp
+          mountPath: /tmp
         - name: video-storage
           mountPath: /app/uploads
       volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
       - name: video-storage
         persistentVolumeClaim:
           claimName: video-storage-pvc

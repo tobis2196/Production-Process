@@ -5,3 +5,5 @@ resources:
   - hpa-video-catalog.yaml
   - hpa-user-auth.yaml
   - hpa-video-upload.yaml
+  - hpa-video-front.yaml
+  - hpa-comments.yaml

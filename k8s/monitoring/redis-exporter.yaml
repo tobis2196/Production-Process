@@ -26,13 +26,21 @@ spec:
         - containerPort: 9121
           name: metrics
         env:
-        - name: REDIS_ADDR
-          value: "redis-ha-0.redis-ha.video-sharing.svc.cluster.local:6379"
         - name: REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
               name: redis-ha-secret
               key: redis-password
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 9121
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 9121
+          periodSeconds: 10
         resources:
           requests:
             cpu: 50m

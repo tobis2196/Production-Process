@@ -13,6 +13,7 @@ shared_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shared')
 if os.path.exists(shared_path):
     sys.path.insert(0, shared_path)
     from structured_logging import StructuredLogger, correlation_id_middleware, propagate_correlation_id
+    from redis_connection import create_redis_client
     USE_STRUCTURED_LOGGING = True
 else:
     import logging
@@ -59,9 +60,6 @@ class VideoCatalogService:
     """Video catalog service with production-grade patterns"""
     
     def __init__(self):
-        self.redis_host = os.getenv('REDIS_HOST', 'redis')
-        self.redis_port = int(os.getenv('REDIS_PORT', '6379'))
-        self.redis_password = os.getenv('REDIS_PASSWORD', None)
         self.catalog_key = os.getenv('CATALOG_KEY', 'video_catalog')
         self._redis_client = None
         
@@ -70,17 +68,10 @@ class VideoCatalogService:
         """Lazy-loaded Redis connection with connection pooling"""
         if self._redis_client is None:
             try:
-                self._redis_client = redis.Redis(
-                    host=self.redis_host,
-                    port=self.redis_port,
-                    password=self.redis_password,
-                    decode_responses=True,
-                    socket_connect_timeout=5,
-                    socket_timeout=5,
-                    retry_on_timeout=True
-                )
+                self._redis_client = create_redis_client()
                 self._redis_client.ping()
-                logger.info(f"Connected to Redis at {self.redis_host}:{self.redis_port}")
+                mode = "sentinel" if os.getenv('REDIS_SENTINEL_HOSTS') else "direct"
+                logger.info("Connected to Redis", connection_mode=mode)
             except redis.ConnectionError as e:
                 logger.error(f"Failed to connect to Redis: {e}")
                 raise RedisConnectionError(f"Cannot connect to Redis: {e}")
@@ -165,6 +156,17 @@ class VideoCatalogService:
             REDIS_OPS.labels(operation='hset', status='error').inc()
             logger.error(f"Redis error adding video: {e}")
             raise RedisConnectionError(f"Failed to add video: {e}")
+
+    def delete_video(self, video_id):
+        """Delete a video from the catalog."""
+        try:
+            deleted = self.redis.hdel(self.catalog_key, video_id)
+            REDIS_OPS.labels(operation='hdel', status='success').inc()
+            return deleted == 1
+        except redis.RedisError as e:
+            REDIS_OPS.labels(operation='hdel', status='error').inc()
+            logger.error("Redis error deleting video", video_id=video_id, error=str(e))
+            raise RedisConnectionError(f"Failed to delete video: {e}")
 
 
 # Initialize service
@@ -262,6 +264,22 @@ def get_video(video_id):
         return jsonify({"error": "Internal server error"}), 500
 
 
+@app.route('/videos/<video_id>', methods=['DELETE'])
+@track_metrics
+def delete_video(video_id):
+    """Delete one video from the catalog."""
+    try:
+        if not catalog_service.delete_video(video_id):
+            return jsonify({"error": "Video not found"}), 404
+        logger.info("Deleted video from catalog", video_id=video_id)
+        return jsonify({"message": "Video deleted"}), 200
+    except RedisConnectionError as e:
+        return jsonify({"error": "Database unavailable", "details": str(e)}), 503
+    except Exception:
+        logger.exception("Unexpected error deleting video", video_id=video_id)
+        return jsonify({"error": "Internal server error"}), 500
+
+
 @app.route('/add-video', methods=['POST'])
 @track_metrics
 def add_video():
@@ -287,7 +305,7 @@ def add_video():
 
 # Initialize correlation ID middleware
 if USE_STRUCTURED_LOGGING:
-    correlation_id_middleware(app)
+    correlation_id_middleware(app, logger)
 
 if __name__ == "__main__":
-    app.run(debug=True, host="0.0.0.0", port=5000)
+    app.run(debug=False, host="0.0.0.0", port=5000)

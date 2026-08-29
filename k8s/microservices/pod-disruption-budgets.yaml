@@ -1,0 +1,54 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: video-catalog
+  namespace: video-sharing
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: video-catalog
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: video-upload
+  namespace: video-sharing
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: video-upload
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: user-auth
+  namespace: video-sharing
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: user-auth
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: video-front
+  namespace: video-sharing
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: video-front
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: comments
+  namespace: video-sharing
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: comments

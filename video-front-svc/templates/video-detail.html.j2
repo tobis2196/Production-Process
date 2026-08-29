@@ -5,8 +5,14 @@
     <h2>{{ video.title }}</h2>
     <p>Uploaded by: {{ video.username }}</p>
 
+    {% if username == video.username %}
+    <form action="/delete-video/{{ video.video_id }}" method="POST" class="mb-3" onsubmit="return confirm('Delete this video?');">
+        <button type="submit" class="btn btn-danger">Delete Video</button>
+    </form>
+    {% endif %}
+
     <video controls width="100%">
-        <source src="{{ video.video_url | replace('http://localhost:8080/videos/http://localhost:8080/videos/', 'http://localhost:8080/videos/') }}" type="video/mp4">
+        <source src="{{ video.video_url }}" type="video/mp4">
         Your browser does not support the video tag.
     </video>
 

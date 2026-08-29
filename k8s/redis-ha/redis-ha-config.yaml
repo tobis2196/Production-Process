@@ -4,7 +4,7 @@ metadata:
   name: redis-ha-config
   namespace: video-sharing
 data:
-  redis-master.conf: |
+  redis.conf: |
     port 6379
     dir /data
     appendonly yes
@@ -33,36 +33,6 @@ data:
     maxmemory 256mb
     maxmemory-policy allkeys-lru
     
-  redis-slave.conf: |
-    port 6379
-    dir /data
-    appendonly yes
-    appendfilename "appendonly.aof"
-    appendfsync everysec
-    
-    # Persistence
-    save 900 1
-    save 300 10
-    save 60 10000
-    
-    # Security
-    requirepass ${REDIS_PASSWORD}
-    masterauth ${REDIS_PASSWORD}
-    
-    # Replication - will be configured by init script
-    replicaof redis-ha-0.redis-ha 6379
-    replica-serve-stale-data yes
-    replica-read-only yes
-    replica-priority 100
-    
-    # Logging
-    logfile ""
-    loglevel notice
-    
-    # Performance
-    maxmemory 256mb
-    maxmemory-policy allkeys-lru
-    
   sentinel.conf: |
     port 26379
     dir /tmp
@@ -70,7 +40,7 @@ data:
     sentinel resolve-hostnames yes
     sentinel announce-hostnames yes
     
-    sentinel monitor mymaster redis-ha-0.redis-ha.video-sharing.svc.cluster.local 6379 2
+    sentinel monitor mymaster ${REDIS_MASTER_HOST} 6379 2
     sentinel down-after-milliseconds mymaster 5000
     sentinel failover-timeout mymaster 10000
     sentinel parallel-syncs mymaster 1
@@ -79,12 +49,3 @@ data:
     # Logging
     logfile ""
     loglevel notice
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: redis-ha-secret
-  namespace: video-sharing
-type: Opaque
-stringData:
-  redis-password: "your-secure-redis-password-here"
